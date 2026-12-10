@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>محاكي محرك السيارة 2D — كيف يعمل المحرك؟</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0b1220; --card:#111a2e; --card2:#0e1626; --line:#22304d;
+    --txt:#e8eefc; --dim:#93a4c3; --accent:#38bdf8;
+    --intake:#3b82f6; --comp:#f59e0b; --power:#ef4444; --exh:#8b95a7;
+  }
+  *{box-sizing:border-box; margin:0; padding:0}
+  body{
+    background:radial-gradient(1200px 600px at 70% -10%, #16233f 0%, var(--bg) 55%);
+    color:var(--txt); font-family:'Tajawal', 'Segoe UI', sans-serif;
+    min-height:100vh; padding:18px 20px 30px;
+  }
+  header{display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; margin-bottom:14px}
+  header h1{font-size:26px; font-weight:800}
+  header h1 span{color:var(--accent)}
+  header p{color:var(--dim); font-size:14px}
+  .layout{display:grid; grid-template-columns:minmax(0,1fr) 330px; gap:14px; align-items:start}
+  @media (max-width:1080px){ .layout{grid-template-columns:1fr} }
+  .card{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px}
+  .engine-card{padding:8px}
+  canvas{display:block; width:100%; border-radius:10px; background:#0a0f1c}
+  #engine{aspect-ratio:980/640}
+  #pv{aspect-ratio:520/400}
+  .hint{color:var(--dim); font-size:12px; padding:8px 6px 2px; text-align:center}
+  .side{display:flex; flex-direction:column; gap:14px}
+  .card h2{font-size:15px; font-weight:700; color:var(--accent); margin-bottom:10px; display:flex; align-items:center; gap:8px}
+  .row{display:flex; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap}
+  button{
+    background:#1b2a4a; color:var(--txt); border:1px solid var(--line); border-radius:9px;
+    padding:8px 14px; font-family:inherit; font-size:14px; cursor:pointer; transition:.15s;
+  }
+  button:hover{background:#24365e}
+  button.primary{background:var(--accent); color:#06202e; font-weight:800; border-color:transparent}
+  button.primary:hover{filter:brightness(1.1)}
+  button.chip{padding:5px 11px; font-size:13px; border-radius:8px}
+  button.chip.active{background:var(--accent); color:#06202e; font-weight:700}
+  button.sel.active{background:#ef4444; border-color:transparent; color:#fff}
+  input[type=range]{flex:1; accent-color:var(--accent); min-width:120px}
+  .val{min-width:74px; text-align:center; background:#0b1428; border:1px solid var(--line); border-radius:8px; padding:5px 8px; font-size:13px}
+  label.tog{display:flex; align-items:center; gap:8px; font-size:13.5px; color:var(--dim); cursor:pointer; user-select:none}
+  label.tog input{accent-color:var(--accent); width:16px; height:16px}
+  .strokes{display:grid; gap:8px}
+  .stroke{
+    display:flex; gap:10px; align-items:flex-start; border:1px solid var(--line);
+    border-radius:10px; padding:9px 10px; background:var(--card2); transition:.2s; opacity:.55;
+  }
+  .stroke.active{opacity:1; border-color:currentColor; box-shadow:0 0 14px -6px currentColor}
+  .stroke .dot{width:12px; height:12px; border-radius:50%; margin-top:5px; flex:none; background:currentColor}
+  .stroke b{font-size:14px}
+  .stroke p{font-size:12px; color:var(--dim); line-height:1.7}
+  .tl-row{display:grid; grid-template-columns:58px 1fr; gap:8px; align-items:center; margin-bottom:7px; direction:ltr}
+  .tl-row .nm{direction:rtl; font-size:12.5px; color:var(--dim); text-align:right}
+  .track{position:relative; height:20px; border-radius:6px; overflow:hidden; display:flex; border:1px solid var(--line)}
+  .track div{height:100%}
+  .marker{position:absolute; top:-2px; width:3px; height:24px; background:#fff; box-shadow:0 0 8px #fff; border-radius:2px; left:0}
+  .ticks{display:flex; justify-content:space-between; font-size:10px; color:#5c6c8c; direction:ltr; margin:2px 2px 8px}
+  .stats{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+  .stat{background:var(--card2); border:1px solid var(--line); border-radius:10px; padding:10px; text-align:center}
+  .stat .n{font-size:22px; font-weight:800; color:var(--accent)}
+  .stat .l{font-size:11.5px; color:var(--dim); margin-top:2px}
+  .formula{grid-column:1/-1; font-size:11.5px; color:var(--dim); text-align:center; background:var(--card2);
+    border:1px dashed var(--line); border-radius:10px; padding:8px; direction:ltr}
+  footer{margin-top:16px; text-align:center; color:#5c6c8c; font-size:12px}
+  .pvwrap{position:relative}
+  .pvhead{display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; flex-wrap:wrap; gap:8px}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⚙️ محاكي <span>محرك السيارة</span> التفاعلي</h1>
+  <p>محرك رباعي الأسطوانات — دورة أربعة أشواط — ترتيب الإشعال 1-3-4-2</p>
+</header>
+
+<div class="layout">
+  <section class="card engine-card">
+    <canvas id="engine"></canvas>
+    <div class="hint">مسافة (Space) للتشغيل/الإيقاف — حرّك مؤشر سرعة الدوران وراقب تغيّر الأشواط ومخطط الضغط</div>
+  </section>
+
+  <aside class="side">
+    <div class="card">
+      <h2>🎛 لوحة التحكم</h2>
+      <div class="row">
+        <button id="playBtn" class="primary">⏸ إيقاف مؤقت</button>
+        <button id="resetBtn">↺ تصفير</button>
+      </div>
+      <div class="row">
+        <span style="font-size:13px;color:var(--dim)">سرعة الدوران</span>
+        <input type="range" id="rpm" min="300" max="7000" step="50" value="900">
+        <span class="val" id="rpmVal">900 د/د</span>
+      </div>
+      <div class="row">
+        <span style="font-size:13px;color:var(--dim)">تدوير زمني</span>
+        <button class="chip" data-ts="0.05">×0.05</button>
+        <button class="chip" data-ts="0.25">×0.25</button>
+        <button class="chip active" data-ts="1">×1</button>
+        <button class="chip" data-ts="2">×2</button>
+      </div>
+      <div class="row" style="margin-top:2px">
+        <label class="tog"><input type="checkbox" id="soundTog"> 🔊 صوت المحرك</label>
+        <label class="tog"><input type="checkbox" id="labelsTog" checked> 🏷 تسميات الأجزاء</label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>🔥 أشواط الدورة (الأسطوانة 1)</h2>
+      <div class="strokes" id="strokes">
+        <div class="stroke" data-s="0" style="color:var(--intake)"><div class="dot"></div><div><b>1) شوط السحب</b><p>ينزل المكبس بينما يفتح صمام السحب، فيُسحب خليط الهواء والبنزين إلى الأسطوانة.</p></div></div>
+        <div class="stroke" data-s="1" style="color:var(--comp)"><div class="dot"></div><div><b>2) شوط الانضغاط</b><p>تصعد الصمامات على الإغلاق ويصعد المكبس مضغوطًا الخليط (نسبة انضغاط ≈ 10:1).</p></div></div>
+        <div class="stroke" data-s="2" style="color:var(--power)"><div class="dot"></div><div><b>3) شوط الاحتراق (القدرة)</b><p>تُشعل شمعة التخريم الخليط المضغوط؛ يتمدد الغاز ويدفع المكبس بقوة — الشوط الوحيد المُنتج للطاقة.</p></div></div>
+        <div class="stroke" data-s="3" style="color:var(--exh)"><div class="dot"></div><div><b>4) شوط العطف</b><p>يفتح صمام العطف ويصعد المكبس مطردًا غازات الاحتراق المحروقة خارجًا.</p></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>🕒 توقيت الأشواط (0° → 720°)</h2>
+      <div class="ticks"><span>0°</span><span>180°</span><span>360°</span><span>540°</span><span>720°</span></div>
+      <div id="timeline"></div>
+    </div>
+  </aside>
+</div>
+
+<div class="layout" style="margin-top:14px">
+  <div class="card pvwrap">
+    <div class="pvhead">
+      <h2 style="font-size:15px;color:var(--accent)">📈 مخطط الضغط / الحجم (P–V)</h2>
+      <div class="row" style="margin:0">
+        <span style="font-size:12.5px;color:var(--dim)">أسطوانة التحليل:</span>
+        <button class="chip sel active" data-cyl="1">1</button>
+        <button class="chip sel" data-cyl="2">2</button>
+        <button class="chip sel" data-cyl="3">3</button>
+        <button class="chip sel" data-cyl="4">4</button>
+      </div>
+    </div>
+    <canvas id="pv"></canvas>
+  </div>
+
+  <div class="side">
+    <div class="card">
+      <h2>📊 قياسات حية</h2>
+      <div class="stats">
+        <div class="stat"><div class="n" id="stRpm">900</div><div class="l">دورة/دقيقة (RPM)</div></div>
+        <div class="stat"><div class="n" id="stAng">0°</div><div class="l">زاوية عمود المرافق θ</div></div>
+        <div class="stat"><div class="n" id="stFire">30</div><div class="l">إشعالات/ثانية (المحرك)</div></div>
+        <div class="stat"><div class="n" id="stStk">سحب</div><div class="l">شوط الأسطوانة 1</div></div>
+        <div class="formula">y(θ) = r·cosθ + √(L² − r²·sin²θ) &nbsp;•&nbsp; r = 42px ، L = 130px</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>محاكاة تعليمية تعتمد الحركة الحقيقية لآلية المرفق والكامات — الألوان: 🔵 سحب 🟠 انضغاط 🔴 احتراق ⚪ عطف</footer>
+
+<script>
+(() => {
+'use strict';
+
+// ===================== الثوابت =====================
+const W = 980, H = 640;
+const CY = 440;               // مركز عمود المرافق
+const R = 42, L = 130;        // نصف قطر المرفق وطول ذراع التوصيل
+const BORE = 88, BORE_TOP = 214, DECK = 240;   // تجويف الأسطوانة
+const CYL_X = [150, 320, 490, 660];
+const MAX_LIFT = 12;
+const CR = 10;                                  // نسبة الانضغاط
+const PHASES = {1:0, 3:180, 4:360, 2:540};      // إزاحة الدورة حسب ترتيب الإشعال
+const CYLS = [1,2,3,4];
+const STROKE_NAMES = ['سحب','انضغاط','احتراق','عطف'];
+const STROKE_COLS = ['#3b82f6','#f59e0b','#ef4444','#8b95a7'];
+const Vc = (2*R)/(CR-1);
+
+// ===================== الحالة =====================
+let cycleAngle = 0;          // 0..720 تراكمي (زاويا الدورة للأسطوانة 1)
+let rpm = 900, timeScale = 1;
+let playing = true, showLabels = true, soundOn = false;
+let pvCyl = 1;
+let lastT = performance.now();
+
+// ===================== أدوات =====================
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+const smooth = t => { t=clamp(t,0,1); return t*t*(3-2*t); };
+const rad = d => d*Math.PI/180;
+
+function localAngle(cyl){
+  let a = (cycleAngle - PHASES[cyl]) % 720;
+  return a < 0 ? a + 720 : a;
+}
+function strokeOf(a){ return Math.floor(a/180) % 4; }
+function pistonTravel(crankDeg){          // إزاحة المكبس من ن.ع.أ
+  const th = rad(crankDeg);
+  return (R+L) - (R*Math.cos(th) + Math.sqrt(L*L - R*R*Math.sin(th)*Math.sin(th)));
+}
+function pistonPinY(crankDeg){
+  const th = rad(crankDeg);
+  return CY - (R*Math.cos(th) + Math.sqrt(L*L - R*R*Math.sin(th)*Math.sin(th)));
+}
+function valveLift(a, kind){              // a محلي 0..720
+  const open = (x, start, span) => (x>=start && x<=start+span) ? Math.sin(Math.PI*(x-start)/span) : 0;
+  if (kind==='in')  return open(a, -14, 208) * MAX_LIFT;
+  return open(a, 526, 208) * MAX_LIFT;
+}
+function pressure(a){                     // ضغط تقديري (ضغط جوي)
+  const s = pistonTravel(a % 360);
+  const V = Vc + s, VT = Vc, VB = Vc + 2*R;
+  if (a < 180) return 0.9;
+  if (a < 360) return 0.9 * Math.pow(VB/V, 1.32);
+  if (a < 540){
+    const pComp = 0.9 * Math.pow(VB/VT, 1.32);
+    const m = a < 388 ? 1 + 2.2*smooth((a-360)/26) : 3.2;
+    return m * pComp * Math.pow(VT/V, 1.28);
+  }
+  const pEnd = 3.2 * 0.9 * Math.pow(VB/VT, 1.32) * Math.pow(VT/(Vc+pistonTravel(540%360)), 1.28);
+  return 1.08 + (pEnd - 1.08) * Math.exp(-(a-540)/16);
+}
+
+// ===================== الرسم =====================
+const cvs = document.getElementById('engine');
+const ctx = cvs.getContext('2d');
+const pvCvs = document.getElementById('pv');
+const pvx = pvCvs.getContext('2d');
+
+function fitCanvas(c, logicalW, logicalH){
+  const dpr = window.devicePixelRatio || 1;
+  const cw = c.clientWidth, ch = c.clientHeight;
+  if (c.width !== Math.round(cw*dpr) || c.height !== Math.round(ch*dpr)){
+    c.width = Math.round(cw*dpr); c.height = Math.round(ch*dpr);
+  }
+  const s = Math.min(c.width/logicalW, c.height/logicalH);
+  const ox = (c.width - logicalW*s)/2, oy = (c.height - logicalH*s)/2;
+  c.getContext('2d').setTransform(s,0,0,s,ox,oy);
+  return s;
+}
+
+function rr(c,x,y,w,h,r){
+  c.beginPath();
+  c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r);
+  c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath();
+}
+
+// ---------- جسيمات السحب والعطف ----------
+const intakeP = [[],[],[],[]], exhaustP = [[],[],[],[]], smoke = [];
+function runnerPoint(cyl, t, kind){       // منحنى مجرى السحب/العطف
+  const cx = CYL_X[cyl-1], s = kind==='in' ? -1 : 1;
+  const p0 = {x: cx + s*30, y: 216};
+  const p1 = {x: cx + s*72, y: 186};
+  const p2 = {x: cx + s*98, y: 156};
+  const u = 1-t;
+  return { x: u*u*p0.x + 2*u*t*p1.x + t*t*p2.x, y: u*u*p0.y + 2*u*t*p1.y + t*t*p2.y };
+}
+function updateParticles(dt, degPerSec){
+  const k = degPerSec/360;
+  CYLS.forEach(cyl => {
+    const a = localAngle(cyl);
+    if (a>=0 && a<180 && valveLift(a,'in')>1.5){
+      for(let i=0;i<2;i++) if(Math.random()<0.8*k*3+0.02) intakeP[cyl-1].push({t:Math.random()*0.12, sp:0.55+Math.random()*0.5, sz:1.6+Math.random()*2.2});
+    }
+    if (a>=540 && a<720 && valveLift(a,'ex')>1.5){
+      for(let i=0;i<2;i++) if(Math.random()<0.8*k*3+0.02) exhaustP[cyl-1].push({t:Math.random()*0.1, sp:0.6+Math.random()*0.5, sz:1.8+Math.random()*2.4});
+    }
+    intakeP[cyl-1] = intakeP[cyl-1].filter(p => (p.t += p.sp*dt*2.2) < 1);
+    exhaustP[cyl-1] = exhaustP[cyl-1].filter(p => {
+      p.t += p.sp*dt*2.4;
+      if (p.t >= 1){
+        const m = runnerPoint(cyl,1,'ex');
+        smoke.push({x:m.x, y:m.y, vx:20+Math.random()*30, vy:-30-Math.random()*40, life:1, sz:3+Math.random()*4});
+        return false;
+      }
+      return true;
+    });
+  });
+  for (let i=smoke.length-1;i>=0;i--){
+    const s = smoke[i];
+    s.x += s.vx*dt; s.y += s.vy*dt; s.vy -= 8*dt; s.life -= dt*0.9;
+    if (s.life<=0) smoke.splice(i,1);
+  }
+  if (smoke.length>220) smoke.splice(0, smoke.length-220);
+}
+
+// ---------- أجزاء المحرك ----------
+function drawBackground(){
+  ctx.fillStyle = '#0a0f1c'; ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle = 'rgba(56,189,248,0.05)'; ctx.lineWidth = 1;
+  for(let x=0;x<W;x+=40){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+  for(let y=0;y<H;y+=40){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+}
+
+function drawRunners(){
+  CYLS.forEach(cyl => {
+    ['in','ex'].forEach(kind => {
+      const s = kind==='in' ? -1 : 1;
+      ctx.beginPath();
+      const p0 = runnerPoint(cyl,0,kind), p2 = runnerPoint(cyl,1,kind);
+      ctx.moveTo(p0.x, p0.y);
+      ctx.quadraticCurveTo(cyl && CYL_X[cyl-1] + s*72, 186, p2.x, p2.y);
+      ctx.strokeStyle = kind==='in' ? '#1d2c47' : '#3a2b22';
+      ctx.lineWidth = 17; ctx.lineCap = 'round'; ctx.stroke();
+      ctx.strokeStyle = kind==='in' ? '#2a4166' : '#55402f';
+      ctx.lineWidth = 11; ctx.stroke();
+    });
+  });
+}
+
+function drawBlockAndHead(){
+  // جسم المحرك (البلوك)
+  let g = ctx.createLinearGradient(0,230,0,480);
+  g.addColorStop(0,'#31415f'); g.addColorStop(0.5,'#26344e'); g.addColorStop(1,'#1b2740');
+  ctx.fillStyle = g; rr(ctx, 70, 236, 700, 250, 14); ctx.fill();
+  ctx.strokeStyle = '#43567c'; ctx.lineWidth = 2; ctx.stroke();
+
+  // رأس المحرك
+  g = ctx.createLinearGradient(0,185,0,238);
+  g.addColorStop(0,'#3b4c6e'); g.addColorStop(1,'#2b3a58');
+  ctx.fillStyle = g; rr(ctx, 80, 188, 680, 52, 8); ctx.fill();
+  ctx.stroke();
+
+  // غطاء الكامات
+  g = ctx.createLinearGradient(0,148,0,190);
+  g.addColorStop(0,'#2c3c5c'); g.addColorStop(1,'#223049');
+  ctx.fillStyle = g; rr(ctx, 86, 148, 668, 44, 10); ctx.fill(); ctx.stroke();
+
+  // تجاويف الأسطوانة
+  CYLS.forEach((cyl,i) => {
+    const cx = CYL_X[i];
+    ctx.beginPath();
+    ctx.moveTo(cx-BORE/2, 500); ctx.lineTo(cx-BORE/2, DECK);
+    ctx.lineTo(cx-BORE/2, BORE_TOP);
+    ctx.arcTo(cx-BORE/2, BORE_TOP-14, cx-BORE/2+16, BORE_TOP-14, 14);
+    ctx.lineTo(cx+BORE/2-16, BORE_TOP-14);
+    ctx.arcTo(cx+BORE/2, BORE_TOP-14, cx+BORE/2, BORE_TOP, 14);
+    ctx.lineTo(cx+BORE/2, 500); ctx.closePath();
+    ctx.fillStyle = '#0e1730'; ctx.fill();
+    // جدران التجويف
+    ctx.strokeStyle = '#54689188'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(cx-BORE/2, DECK); ctx.lineTo(cx-BORE/2, 498); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx+BORE/2, DECK); ctx.lineTo(cx+BORE/2, 498); ctx.stroke();
+  });
+}
+
+function drawGasAndCombustion(cyl){
+  const cx = CYL_X[cyl-1];
+  const a = localAngle(cyl), st = strokeOf(a);
+  const pinY = pistonPinY(a % 360), crownY = pinY - 32;
+  if (crownY <= BORE_TOP) return;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(cx-BORE/2+2, BORE_TOP-12, BORE-4, crownY-BORE_TOP+12); ctx.clip();
+
+  const prog = (a % 180)/180;
+  let fill;
+  if (st===0)      fill = `rgba(59,130,246,${0.14+0.3*prog})`;
+  else if (st===1) fill = `rgba(${59+196*prog|0},${130+50*prog|0},${246-166*prog|0},${0.25+0.3*prog})`;
+  else if (st===2){
+    const e = clamp((a-360)/120, 0, 1);
+    fill = `rgba(255,${180-90*e|0},${60-40*e|0},${0.75-0.35*e})`;
+  } else fill = `rgba(150,150,158,${0.5-0.25*prog})`;
+  ctx.fillStyle = fill;
+  ctx.fillRect(cx-BORE/2+2, BORE_TOP-12, BORE-4, crownY-BORE_TOP+12);
+
+  // وميض الاحتراق + شرارة الشمعة
+  if (st===2 && a < 420){
+    const e = clamp(1-(a-360)/60, 0, 1);
+    const grd = ctx.createRadialGradient(cx, BORE_TOP+16, 2, cx, BORE_TOP+16, 60+40*(1-e));
+    grd.addColorStop(0, `rgba(255,255,230,${0.95*e})`);
+    grd.addColorStop(0.4, `rgba(255,180,60,${0.75*e})`);
+    grd.addColorStop(1, 'rgba(255,90,20,0)');
+    ctx.fillStyle = grd; ctx.fillRect(cx-70, BORE_TOP-20, 140, 120);
+  }
+  if (a>=352 && a<=372){
+    ctx.strokeStyle = `rgba(180,240,255,${0.9})`; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(cx, BORE_TOP-2);
+    let px = cx, py = BORE_TOP-2;
+    for(let i=0;i<4;i++){ px += (i%2? -3:3); py += 5; ctx.lineTo(px,py); }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawPiston(cyl){
+  const cx = CYL_X[cyl-1];
+  const a = localAngle(cyl);
+  const pinY = pistonPinY(a % 360);
+  const top = pinY - 32;
+  const g = ctx.createLinearGradient(cx-40,0,cx+40,0);
+  g.addColorStop(0,'#8b96ab'); g.addColorStop(0.35,'#cfd8e6'); g.addColorStop(0.7,'#9aa6ba'); g.addColorStop(1,'#7c879c');
+  ctx.fillStyle = g;
+  rr(ctx, cx-42, top, 84, 52, 6); ctx.fill();
+  ctx.strokeStyle = '#3a4763'; ctx.lineWidth = 1.5; ctx.stroke();
+  // حلقات المكبس
+  ctx.strokeStyle = '#4a5670'; ctx.lineWidth = 2;
+  for(let i=0;i<3;i++){ ctx.beginPath(); ctx.moveTo(cx-42, top+8+i*6); ctx.lineTo(cx+42, top+8+i*6); ctx.stroke(); }
+  // مسمار المكبس
+  ctx.fillStyle = '#39445c';
+  ctx.beginPath(); ctx.arc(cx, pinY, 9, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = '#5b6a8a'; ctx.stroke();
+}
+
+function drawCrankAndRod(cyl){
+  const cx = CYL_X[cyl-1];
+  const a = localAngle(cyl), th = rad(a % 360);
+  const px = cx + R*Math.sin(th), py = CY - R*Math.cos(th);
+  const pinY = pistonPinY(a % 360);
+
+  // ثقل الموازنة + ذراع المرفق
+  ctx.save(); ctx.translate(cx, CY); ctx.rotate(th);
+  ctx.fillStyle = '#5c6a86';
+  ctx.beginPath(); ctx.moveTo(0,0); ctx.arc(0,0,50, Math.PI*0.32, Math.PI*0.68); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#2b3550'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#75839f'; rr(ctx, -13, -R-8, 26, R+8, 8); ctx.fill(); ctx.stroke();
+  ctx.restore();
+
+  // ذراع التوصيل
+  ctx.strokeStyle = '#9fb0cc'; ctx.lineWidth = 11; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(cx, pinY); ctx.stroke();
+  ctx.strokeStyle = '#3a4763'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(cx, pinY); ctx.stroke();
+  ctx.fillStyle = '#7c8aa6';
+  ctx.beginPath(); ctx.arc(px, py, 13, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = '#2b3550'; ctx.lineWidth = 2; ctx.stroke();
+}
+
+function drawCrankshaftBase(){
+  ctx.strokeStyle = '#4d5c7c'; ctx.lineWidth = 10; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(58, CY); ctx.lineTo(782, CY); ctx.stroke();
+  ctx.strokeStyle = '#8ea0c0'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(58, CY); ctx.lineTo(782, CY); ctx.stroke();
+  // مجلات رئيسية بين الأسطوانات
+  [235, 405, 575].forEach(x => {
+    ctx.fillStyle = '#6b7a99';
+    ctx.beginPath(); ctx.arc(x, CY, 13, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = '#2b3550'; ctx.lineWidth = 2; ctx.stroke();
+  });
+  // قرص التخريم (الدولاب)
+  const th = rad(cycleAngle % 360);
+  ctx.save(); ctx.translate(830, CY); ctx.rotate(th);
+  const g = ctx.createRadialGradient(-15,-15,10,0,0,72);
+  g.addColorStop(0,'#6d7c9b'); g.addColorStop(1,'#3d4a66');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0,0,72,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle = '#8ea0c0'; ctx.lineWidth = 2; ctx.setLineDash([5,7]);
+  ctx.beginPath(); ctx.arc(0,0,64,0,Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(0,-72); ctx.lineTo(0,-54); ctx.stroke();
+  ctx.fillStyle = '#25314c';
+  ctx.beginPath(); ctx.arc(0,0,16,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle = '#8ea0c0'; ctx.stroke();
+  ctx.restore();
+  // مؤشر ن.ع.أ
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath(); ctx.moveTo(830, CY-96); ctx.lineTo(824, CY-80); ctx.lineTo(836, CY-80); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#93a4c3'; ctx.font = '11px Tajawal, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('ن.ع.أ', 830, CY-104);
+  // بكرة أمامية
+  ctx.fillStyle = '#4d5c7c';
+  ctx.beginPath(); ctx.arc(40, CY, 26, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = '#8ea0c0'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(40, CY, 18, 0, Math.PI*2); ctx.stroke();
+}
+
+function drawValvetrain(cyl){
+  const cx = CYL_X[cyl-1];
+  const a = localAngle(cyl);
+  const li = valveLift(a,'in'), le = valveLift(a,'ex');
+
+  // الصمامات
+  [[cx-20, li, '#60a5fa'], [cx+20, le, '#f87171']].forEach(([vx, lift, col]) => {
+    const headY = 216 + lift;
+    ctx.strokeStyle = '#c3cede'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(vx, headY-2); ctx.lineTo(vx, 158); ctx.stroke();
+    ctx.fillStyle = col;
+    rr(ctx, vx-13, headY-5, 26, 7, 3); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1; ctx.stroke();
+    // نابض
+    ctx.strokeStyle = '#7c8aa6'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    for(let i=0;i<6;i++){
+      const y = 162 + i*6, w = 9 - i*0.4;
+      ctx.moveTo(vx-w, y); ctx.lineTo(vx+w, y+3);
+    }
+    ctx.stroke();
+  });
+
+  // أعمدة الكامات
+  [[cx-20, a], [cx+20, a]].forEach(([camX, ang]) => {
+    const camAng = rad(ang/2);
+    ctx.save(); ctx.translate(camX, 168); ctx.rotate(camAng);
+    ctx.fillStyle = '#8b99b5';
+    ctx.beginPath(); ctx.arc(0,0,12,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0,-9,7,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#aab8d2';
+    ctx.beginPath(); ctx.arc(0,0,4,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = '#3a4763'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(camX, 168, 12, 0, Math.PI*2); ctx.stroke();
+  });
+
+  // شمعة التخريم
+  ctx.fillStyle = '#e8eefc'; rr(ctx, cx-4, 126, 8, 40, 3); ctx.fill();
+  ctx.fillStyle = '#8b99b5'; rr(ctx, cx-6, 158, 12, 22, 3); ctx.fill();
+  ctx.strokeStyle = '#3a4763'; ctx.lineWidth = 1; ctx.stroke();
+}
+
+function drawParticles(cyl){
+  const cx = CYL_X[cyl-1];
+  // سحب
+  intakeP[cyl-1].forEach(p => {
+    const m = runnerPoint(cyl, p.t, 'in');
+    const a2 = localAngle(cyl);
+    ctx.fillStyle = `rgba(96,165,250,${0.5+0.3*Math.sin(p.t*Math.PI)})`;
+    ctx.beginPath(); ctx.arc(m.x, m.y + (p.sz-2), p.sz, 0, Math.PI*2); ctx.fill();
+  });
+  // عطف
+  exhaustP[cyl-1].forEach(p => {
+    const m = runnerPoint(cyl, p.t, 'ex');
+    ctx.fillStyle = `rgba(190,190,196,${0.55*Math.sin(clamp(p.t,0,1)*Math.PI)})`;
+    ctx.beginPath(); ctx.arc(m.x, m.y, p.sz, 0, Math.PI*2); ctx.fill();
+  });
+  smoke.forEach(s => {
+    ctx.fillStyle = `rgba(170,175,185,${0.35*s.life})`;
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.sz*(1.6-s.life*0.6), 0, Math.PI*2); ctx.fill();
+  });
+}
+
+function drawBadges(){
+  ctx.textAlign = 'center';
+  CYLS.forEach((cyl,i) => {
+    const cx = CYL_X[i];
+    const a = localAngle(cyl), st = strokeOf(a);
+    // رقم الأسطوانة
+    ctx.fillStyle = '#93a4c3'; ctx.font = '700 13px Tajawal, sans-serif';
+    ctx.fillText('أسطوانة ' + cyl, cx, 118);
+    // شارة الشوط
+    const label = STROKE_NAMES[st];
+    ctx.font = '700 14px Tajawal, sans-serif';
+    const w = ctx.measureText(label).width + 20;
+    ctx.fillStyle = 'rgba(13,20,38,0.85)';
+    rr(ctx, cx-w/2, 522, w, 22, 7); ctx.fill();
+    ctx.strokeStyle = STROKE_COLS[st]; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = STROKE_COLS[st];
+    ctx.fillText(label, cx, 538);
+  });
+}
+
+function drawLabels(){
+  ctx.font = '600 12.5px Tajawal, sans-serif';
+  const a1 = localAngle(1);
+  const pinY = pistonPinY(a1 % 360);
+  const items = [
+    {t:'شمعة الإشعال', px:CYL_X[0], py:132, lx:96,  ly:66,  ax:'l'},
+    {t:'عمود الكامات', px:CYL_X[0]-20, py:168, lx:52, ly:196, ax:'l'},
+    {t:'صمام السحب',   px:CYL_X[0]-20, py:218, lx:30, ly:96,  ax:'l'},
+    {t:'صمام العطف',   px:CYL_X[0]+20, py:218, lx:230, ly:70, ax:'r'},
+    {t:'المكبس',       px:CYL_X[0],    py:pinY-16, lx:24, ly:300, ax:'l'},
+    {t:'ذراع التوصيل', px:CYL_X[0]+R*Math.sin(rad(a1%360))*0.5, py:(pinY+CY)/2, lx:238, ly:340, ax:'r'},
+    {t:'عمود المرافق', px:CYL_X[0],    py:CY,  lx:34, ly:520, ax:'l'},
+    {t:'ثقل الموازنة', px:CYL_X[0],    py:CY+50, lx:250, ly:560, ax:'r'},
+    {t:'الدولاب (الفلّاية)', px:830, py:CY+70, lx:830, ly:596, ax:'c'},
+    {t:'مجرى العطف',   px:CYL_X[3]+95, py:158, lx:905, ly:96, ax:'r'},
+  ];
+  items.forEach(it => {
+    ctx.setLineDash([3,4]);
+    ctx.strokeStyle = 'rgba(147,164,195,0.6)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(it.px, it.py); ctx.lineTo(it.lx, it.ly); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(56,189,248,0.9)';
+    ctx.beginPath(); ctx.arc(it.px, it.py, 2.5, 0, Math.PI*2); ctx.fill();
+    const w = ctx.measureText(it.t).width + 14;
+    let tx = it.lx;
+    if (it.ax==='l') tx = it.lx - w + 6; else if (it.ax==='r') tx = it.lx - 6;
+    else tx = it.lx - w/2;
+    ctx.fillStyle = 'rgba(17,26,46,0.92)';
+    rr(ctx, tx, it.ly-11, w, 20, 6); ctx.fill();
+    ctx.strokeStyle = 'rgba(56,189,248,0.4)'; ctx.stroke();
+    ctx.fillStyle = '#dbe7ff';
+    ctx.fillText(it.t, tx + w/2, it.ly+3);
+  });
+  ctx.textAlign = 'left';
+}
+
+function renderEngine(){
+  fitCanvas(cvs, W, H);
+  drawBackground();
+  drawRunners();
+  drawBlockAndHead();
+  CYLS.forEach(cyl => drawGasAndCombustion(cyl));
+  CYLS.forEach(cyl => drawPiston(cyl));
+  CYLS.forEach(cyl => drawCrankAndRod(cyl));
+  drawCrankshaftBase();
+  CYLS.forEach(cyl => drawValvetrain(cyl));
+  CYLS.forEach(cyl => drawParticles(cyl));
+  drawBadges();
+  if (showLabels) drawLabels();
+}
+
+// ---------- مخطط P-V ----------
+function renderPV(){
+  fitCanvas(pvCvs, 520, 400);
+  const w = 520, h = 400;
+  pvx.setTransform(1,0,0,1,0,0);
+  const cw = pvCvs.width, chh = pvCvs.height;
+  const s = Math.min(cw/w, chh/h);
+  pvx.fillStyle = '#0a0f1c'; pvx.fillRect(0,0,cw,chh);
+  pvx.setTransform(s,0,0,s,(cw-w*s)/2,(chh-h*s)/2);
+
+  const m = {t:26, b:44, l:56, r:16};
+  const pw = w-m.l-m.r, ph = h-m.t-m.b;
+  const Vmax = Vc + 2*R, Pmax = 68;
+  const Xv = v => m.l + ((v - Vc*0.7) / (Vmax*1.05 - Vc*0.7)) * pw;
+  const Yp = p => m.t + ph - (clamp(p,0,Pmax)/Pmax)*ph;
+
+  // شبكة
+  pvx.strokeStyle = 'rgba(56,189,248,0.08)'; pvx.lineWidth = 1;
+  for(let p=10;p<=60;p+=10){ pvx.beginPath(); pvx.moveTo(m.l,Yp(p)); pvx.lineTo(m.l+pw,Yp(p)); pvx.stroke(); }
+  pvx.fillStyle = '#93a4c3'; pvx.font = '11px Tajawal, sans-serif';
+  pvx.textAlign = 'center';
+  pvx.fillText('الحجم V →', m.l+pw/2, h-10);
+  pvx.save(); pvx.translate(16, m.t+ph/2); pvx.rotate(-Math.PI/2);
+  pvx.fillText('الضغط P (ضغط جوي) →', 0, 0); pvx.restore();
+  [0.9,10,30,60].forEach(p => { pvx.textAlign='right'; pvx.fillText(p, m.l-6, Yp(p)+4); });
+
+  // منحنى الدورة الكامل
+  pvx.lineWidth = 2.5; pvx.lineJoin='round';
+  for (let seg=0; seg<4; seg++){
+    pvx.beginPath();
+    for (let a=seg*180; a<=seg*180+180; a+=2){
+      const V = Vc + pistonTravel(a%360);
+      const x = Xv(V), y = Yp(pressure(a));
+      a===seg*180 ? pvx.moveTo(x,y) : pvx.lineTo(x,y);
+    }
+    pvx.strokeStyle = STROKE_COLS[seg]; pvx.stroke();
+  }
+
+  // نقطة الحالة الحالية
+  const a = localAngle(pvCyl);
+  const V = Vc + pistonTravel(a%360);
+  const x = Xv(V), y = Yp(pressure(a));
+  pvx.fillStyle = '#fff';
+  pvx.beginPath(); pvx.arc(x,y,5,0,Math.PI*2); pvx.fill();
+  pvx.strokeStyle = STROKE_COLS[strokeOf(a)]; pvx.lineWidth = 2.5; pvx.stroke();
+  pvx.fillStyle = '#dbe7ff'; pvx.textAlign='left'; pvx.font='600 12px Tajawal, sans-serif';
+  pvx.fillText('الأسطوانة '+pvCyl+' — '+STROKE_NAMES[strokeOf(a)], x+10, y-8);
+  pvx.textAlign='left';
+}
+
+// ===================== الصوت =====================
+let AC=null, nodes=null;
+function initAudio(){
+  if (AC) return;
+  AC = new (window.AudioContext || window.webkitAudioContext)();
+  const master = AC.createGain(); master.gain.value = 0;
+  const lp = AC.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value = 900; lp.Q.value = 2;
+  const o1 = AC.createOscillator(); o1.type='sawtooth';
+  const o2 = AC.createOscillator(); o2.type='square';
+  const g2 = AC.createGain(); g2.gain.value = 0.35;
+  const nBuf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate);
+  const d = nBuf.getChannelData(0);
+  for(let i=0;i<d.length;i++) d[i] = Math.random()*2-1;
+  const noise = AC.createBufferSource(); noise.buffer = nBuf; noise.loop = true;
+  const ng = AC.createGain(); ng.gain.value = 0.06;
+  const bp = AC.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value = 300;
+  o1.connect(lp); o2.connect(g2); g2.connect(lp);
+  noise.connect(bp); bp.connect(ng); ng.connect(lp);
+  lp.connect(master); master.connect(AC.destination);
+  o1.start(); o2.start(); noise.start();
+  nodes = {o1,o2,master,lp};
+}
+function updateAudio(){
+  if (!AC || !nodes) return;
+  const f = (rpm/60)*2; // تردد الإشعال لمحرك 4 أسطوانات
+  const t = AC.currentTime;
+  const target = (playing && soundOn) ? 0.14 : 0;
+  nodes.o1.frequency.setTargetAtTime(f, t, 0.05);
+  nodes.o2.frequency.setTargetAtTime(f*2.02, t, 0.05);
+  nodes.lp.frequency.setTargetAtTime(500 + rpm*0.25, t, 0.1);
+  nodes.master.gain.setTargetAtTime(target, t, 0.1);
+}
+
+// ===================== واجهة التحكم =====================
+const playBtn = document.getElementById('playBtn');
+const rpmEl = document.getElementById('rpm');
+const rpmVal = document.getElementById('rpmVal');
+const soundTog = document.getElementById('soundTog');
+const labelsTog = document.getElementById('labelsTog');
+
+playBtn.addEventListener('click', () => {
+  playing = !playing;
+  playBtn.textContent = playing ? '⏸ إيقاف مؤقت' : '▶ تشغيل';
+  if (playing && soundOn && !AC) initAudio();
+});
+document.getElementById('resetBtn').addEventListener('click', () => { cycleAngle = 0; });
+rpmEl.addEventListener('input', () => { rpm = +rpmEl.value; rpmVal.textContent = rpm + ' د/د'; });
+soundTog.addEventListener('change', () => {
+  soundOn = soundTog.checked;
+  if (soundOn) initAudio();
+});
+labelsTog.addEventListener('change', () => { showLabels = labelsTog.checked; });
+document.querySelectorAll('.chip[data-ts]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.chip[data-ts]').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active'); timeScale = +b.dataset.ts;
+}));
+document.querySelectorAll('.chip.sel').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.chip.sel').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active'); pvCyl = +b.dataset.cyl;
+}));
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space'){ e.preventDefault(); playBtn.click(); }
+});
+
+// شريط التوقيت
+const tl = document.getElementById('timeline');
+CYLS.forEach(cyl => {
+  const row = document.createElement('div'); row.className = 'tl-row';
+  const segs = STROKE_COLS.map(c => `<div style="background:${c};width:25%;opacity:.75"></div>`).join('');
+  row.innerHTML = `<div class="nm">أسطوانة ${cyl}</div>
+    <div style="position:relative"><div class="track">${segs}<div class="marker" id="mk${cyl}"></div></div></div>`;
+  tl.appendChild(row);
+});
+
+const strokeEls = document.querySelectorAll('.stroke');
+const stRpm=document.getElementById('stRpm'), stAng=document.getElementById('stAng'),
+      stFire=document.getElementById('stFire'), stStk=document.getElementById('stStk');
+const markers = {}; CYLS.forEach(c => markers[c] = document.getElementById('mk'+c));
+let uiTimer = 0;
+
+function updateUI(dt){
+  uiTimer += dt;
+  if (uiTimer < 0.08) return;
+  uiTimer = 0;
+  stRpm.textContent = rpm;
+  stAng.textContent = Math.round(cycleAngle % 720) + '°';
+  stFire.textContent = (rpm/60*2).toFixed(0);
+  const a1 = localAngle(1), s1 = strokeOf(a1);
+  stStk.textContent = STROKE_NAMES[s1];
+  stStk.style.color = STROKE_COLS[s1];
+  strokeEls.forEach(el => el.classList.toggle('active', +el.dataset.s === s1));
+  CYLS.forEach(c => {
+    const a = localAngle(c);
+    markers[c].style.left = (a/720*100) + '%';
+  });
+}
+
+// ===================== الحلقة الرئيسية =====================
+function loop(now){
+  const dt = clamp((now - lastT)/1000, 0, 0.05);
+  lastT = now;
+  const degPerSec = playing ? (rpm/60)*360*timeScale : 0;
+  cycleAngle = (cycleAngle + degPerSec*dt) % 720;
+  updateParticles(dt, degPerSec);
+  renderEngine();
+  renderPV();
+  updateUI(dt);
+  updateAudio();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>
